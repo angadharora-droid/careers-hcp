@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { ErrorBox, Empty, TableSkeleton } from '../components/LoadState';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { UserPlus, Users } from '../components/Icons';
@@ -17,22 +18,30 @@ const ROLE_LABEL = {
   both: 'HR admin + interviewer',
 };
 
-// A person may hold both roles on one login — one chip per role.
-function RoleChips({ roles, role }) {
+const CHIP_STYLE = {
+  hr_admin: ['HR Admin', 'bg-berry-soft text-berry'],
+  interviewer: ['Interviewer', 'bg-brand-blue/10 text-brand-blue'],
+  admin: ['Site Admin', 'bg-footer text-cream'],
+};
+
+// A person may hold several roles on one login — one chip per role.
+function RoleChips({ roles, role, active }) {
   const list = roles?.length ? roles : [role].filter(Boolean);
   return (
     <span className="inline-flex gap-1 flex-wrap">
       {list.map((r) => {
-        const hr = r === 'hr_admin';
+        const [label, cls] = CHIP_STYLE[r] || [r, 'bg-muted/12 text-muted'];
         return (
-          <span
-            key={r}
-            className={`inline-block px-2 py-0.5 rounded-sm text-[11px] font-semibold uppercase tracking-[1px] ${hr ? 'bg-berry-soft text-berry' : 'bg-brand-blue/10 text-brand-blue'}`}
-          >
-            {hr ? 'HR Admin' : 'Interviewer'}
+          <span key={r} className={`inline-block px-2 py-0.5 rounded-sm text-[11px] font-semibold uppercase tracking-[1px] ${cls}`}>
+            {label}
           </span>
         );
       })}
+      {active === false && (
+        <span className="inline-block px-2 py-0.5 rounded-sm text-[11px] font-semibold uppercase tracking-[1px] bg-brand-red/10 text-brand-red">
+          Disabled
+        </span>
+      )}
     </span>
   );
 }
@@ -130,6 +139,7 @@ function EditAccountModal({ user, onClose, onSaved }) {
 
 export default function InterviewersPage() {
   const toast = useToast();
+  const { user: me } = useAuth();
   const [editing, setEditing] = useState(null);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -215,7 +225,7 @@ export default function InterviewersPage() {
                   <tr key={u.id}>
                     <td className="font-bold">{u.name}</td>
                     <td>{u.email}</td>
-                    <td><RoleChips roles={u.roles} role={u.role} /></td>
+                    <td><RoleChips roles={u.roles} role={u.role} active={u.active} /></td>
                     <td>
                       {u.department || (u.departments?.length ? '' : '—')}
                       {(u.departments || []).map((d) => (
@@ -226,9 +236,14 @@ export default function InterviewersPage() {
                     </td>
                     <td>{u.designation || '—'}</td>
                     <td className="text-right">
-                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditing(u)}>
-                        Edit
-                      </button>
+                      {/* Site admin accounts are edited on the /admin site, unless you are one. */}
+                      {(u.roles || []).includes('admin') && !(me?.roles || []).includes('admin') ? (
+                        <span className="mini whitespace-nowrap">Managed in /admin</span>
+                      ) : (
+                        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditing(u)}>
+                          Edit
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

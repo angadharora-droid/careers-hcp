@@ -1,54 +1,74 @@
 const API = import.meta.env.VITE_API_URL || '/api';
 
-const TOKEN_KEY = 'hr_token';
-const USER_KEY = 'hr_user';
+/* One client per signed-in area. The HR panel and its /admin site keep separate
+   sessions under separate storage keys, so signing in or out of one never
+   touches the other — an HR admin who is also the site admin holds both. */
+function createClient({ tokenKey, userKey }) {
+  let unauthorizedHandler = null;
+  const getToken = () => localStorage.getItem(tokenKey);
+  const clearSession = () => {
+    localStorage.removeItem(tokenKey);
+    localStorage.removeItem(userKey);
+  };
 
-let unauthorizedHandler = null;
-export function setUnauthorizedHandler(fn) { unauthorizedHandler = fn; }
+  async function request(path, { method = 'GET', body, form } = {}) {
+    const token = getToken();
+    const res = await fetch(`${API}${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: form || (body !== undefined ? JSON.stringify(body) : undefined),
+    });
 
-export function getToken() { return localStorage.getItem(TOKEN_KEY); }
-export function storeSession(token, user) {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
-}
-export function clearSession() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-}
-export function storedUser() {
-  try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; }
-}
+    // Any 401 outside the login calls themselves drops the session back to the login screen.
+    if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/sso')) {
+      clearSession();
+      if (unauthorizedHandler) unauthorizedHandler();
+      throw new Error('Session expired — please sign in again');
+    }
 
-async function request(path, { method = 'GET', body } = {}) {
-  const token = getToken();
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers: {
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-
-  // Any 401 outside the login calls themselves drops the session back to the login screen.
-  if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/sso')) {
-    clearSession();
-    if (unauthorizedHandler) unauthorizedHandler();
-    throw new Error('Session expired — please sign in again');
+    let data = null;
+    try { data = await res.json(); } catch { /* non-JSON body */ }
+    if (!res.ok) throw new Error((data && data.error) || res.statusText || 'Request failed');
+    return data;
   }
 
-  let data = null;
-  try { data = await res.json(); } catch { /* non-JSON body */ }
-  if (!res.ok) throw new Error((data && data.error) || res.statusText || 'Request failed');
-  return data;
+  return {
+    getToken,
+    clearSession,
+    setUnauthorizedHandler: (fn) => { unauthorizedHandler = fn; },
+    storeSession: (token, user) => {
+      localStorage.setItem(tokenKey, token);
+      localStorage.setItem(userKey, JSON.stringify(user));
+    },
+    storedUser: () => {
+      try { return JSON.parse(localStorage.getItem(userKey)); } catch { return null; }
+    },
+    api: {
+      get: (path) => request(path),
+      post: (path, body) => request(path, { method: 'POST', body }),
+      patch: (path, body) => request(path, { method: 'PATCH', body }),
+      del: (path) => request(path, { method: 'DELETE' }),
+    },
+    // The HRMS employee export (.xlsx). The server parses and stages it; nothing
+    // is merged into the register. Resolves to { report, summary }.
+    uploadEmployeeReport: (file) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      return request('/employee-reports', { method: 'POST', form: fd });
+    },
+  };
 }
 
-export const api = {
-  get: (path) => request(path),
-  post: (path, body) => request(path, { method: 'POST', body }),
-  patch: (path, body) => request(path, { method: 'PATCH', body }),
-  del: (path) => request(path, { method: 'DELETE' }),
-};
+export const hrClient = createClient({ tokenKey: 'hr_token', userKey: 'hr_user' });
+export const adminClient = createClient({ tokenKey: 'admin_token', userKey: 'admin_user' });
+
+// The HR panel's own pages import these directly.
+export const {
+  api, getToken, storeSession, clearSession, storedUser, setUnauthorizedHandler,
+} = hrClient;
 
 // Attach documents HR received directly (e.g. a re-sent CV) to an application.
 // multipart/form-data, so it bypasses the JSON `request` helper.

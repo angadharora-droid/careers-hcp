@@ -83,6 +83,14 @@
   .tbl-scroll { @apply overflow-auto max-h-[65vh]; }
   /* 3px red left edge for rows past their SLA */
   .row-alert td:first-child { border-left: 3px solid var(--color-brand-red); }
+  /* Disabled accounts on Admin → Users read greyed out. */
+  .row-muted td { @apply text-muted; }
+  /* Count columns with two-word headers wrap instead of pushing the table wide. */
+  .tbl th.wrap { @apply whitespace-normal align-bottom; }
+
+  /* Labelled checkbox rows (Admin → Users access form). */
+  .check { @apply flex items-start gap-2 text-[12.5px] text-body cursor-pointer select-none py-1; }
+  .check input { @apply mt-0.5 accent-berry; }
 
   /* Inline occupancy bar (filled/total) — berry fill on beige track, no chart lib */
   .occ-track { @apply h-1.5 w-full max-w-[120px] bg-beige rounded-full overflow-hidden; }

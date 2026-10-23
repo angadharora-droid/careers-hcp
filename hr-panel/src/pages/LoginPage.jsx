@@ -1,8 +1,16 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { AlertCircle } from '../components/Icons';
 
-export default function LoginPage() {
+// The HR sign-in by default; the /admin site passes its own subtitle, demo hint
+// and a link back, and signs in through its own (separate) session.
+export default function LoginPage({
+  subtitle = <>Recruitment &amp; Position Control · Amravati · 2026</>,
+  placeholder = 'hr@cph.in',
+  demo = 'hr@cph.in / hr@2026',
+  switchTo = { to: '/admin', label: 'Administrator? Sign in to Admin' },
+}) {
   const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -27,7 +35,7 @@ export default function LoginPage() {
       <div className="w-full max-w-[380px] bg-card border border-line rounded-md p-8 text-center">
         <h1 className="font-display text-[30px] font-semibold text-ink leading-none mb-2">Centre Point</h1>
         <p className="font-button text-[11px] font-medium uppercase tracking-[2px] text-muted mb-6">
-          Recruitment &amp; Position Control · Amravati · 2026
+          {subtitle}
         </p>
 
         <form onSubmit={submit} className="text-left">
@@ -40,7 +48,7 @@ export default function LoginPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="hr@cph.in"
+            placeholder={placeholder}
             required
             autoFocus
           />
@@ -72,9 +80,18 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="mini mt-3.5">
-          hr@cph.in / hr@2026 <span className="text-muted">(seeded demo login)</span>
-        </p>
+        {demo && (
+          <p className="mini mt-3.5">
+            {demo} <span className="text-muted">(seeded demo login)</span>
+          </p>
+        )}
+        {switchTo && (
+          <p className="mt-4 pt-3.5 border-t border-line">
+            <Link to={switchTo.to} className="text-[12px] text-berry hover:text-berry-dark underline underline-offset-2">
+              {switchTo.label}
+            </Link>
+          </p>
+        )}
       </div>
     </div>
   );

@@ -15,6 +15,8 @@ export async function requireAuth(req, res, next) {
     const payload = jwt.verify(token, JWT_SECRET);
     const user = await User.findById(payload.sub);
     if (!user) return res.status(401).json({ error: 'User no longer exists' });
+    // Disabling an account ends its open sessions too, not just future sign-ins.
+    if (user.active === false) return res.status(401).json({ error: 'This account has been disabled' });
     req.user = user;
     next();
   } catch {
@@ -31,4 +33,13 @@ export function requireRole(...roles) {
     }
     next();
   };
+}
+
+// Uploading the HRMS employee report: admins, plus whoever the admin has ticked
+// "can upload" for under Admin → Users.
+export function requireReportUploader(req, res, next) {
+  if (!req.user || !req.user.canUploadReports()) {
+    return res.status(403).json({ error: 'You are not set up to upload the employee report — ask the administrator' });
+  }
+  next();
 }

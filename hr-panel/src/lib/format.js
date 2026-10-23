@@ -10,6 +10,13 @@ export function fmtDate(d) {
   return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+export function fmtDateTime(d) {
+  if (!d) return '—';
+  const date = new Date(d);
+  if (Number.isNaN(date.getTime())) return String(d);
+  return date.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 // The sanctioned band as one cell: "₹22,000 – ₹28,000", or a single figure when
 // only one end is set. Returns '—' when no band is on file.
 export function band(min, max) {

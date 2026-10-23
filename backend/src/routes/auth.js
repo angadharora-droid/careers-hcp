@@ -15,6 +15,9 @@ router.post('/login', async (req, res) => {
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
+  if (user.active === false) {
+    return res.status(403).json({ error: 'This account has been disabled — contact the administrator' });
+  }
   res.json({ token: signToken(user), user: user.toSafeJSON() });
 });
 
@@ -37,6 +40,7 @@ router.post('/sso', async (req, res, next) => {
       ? await User.findById(verified.localUserId)
       : null;
     if (!user) return res.status(404).json({ error: 'No account linked' });
+    if (user.active === false) return res.status(403).json({ error: 'This account has been disabled' });
 
     res.json({ token: signToken(user), user: user.toSafeJSON() });
   } catch (err) {

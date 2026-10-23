@@ -12,8 +12,10 @@ import TalentBankPage from './pages/TalentBankPage';
 import RedFlagsPage from './pages/RedFlagsPage';
 import FrameworkPage from './pages/FrameworkPage';
 import InterviewersPage from './pages/InterviewersPage';
+import EmployeeReportPage from './pages/EmployeeReportPage';
+import AdminApp from './AdminApp';
 
-function AppRoutes() {
+function HrRoutes() {
   const { token, ssoChecking } = useAuth();
   // Portal cookie check in flight (central sign-on): hold the screen so the
   // login page does not flash for someone who is about to be signed in.
@@ -30,6 +32,7 @@ function AppRoutes() {
         <Route path="application-register" element={<ApplicationRegisterPage />} />
         <Route path="joinings" element={<JoiningCalendarPage />} />
         <Route path="talent-bank" element={<TalentBankPage />} />
+        <Route path="employee-report" element={<EmployeeReportPage />} />
         <Route path="red-flags" element={<RedFlagsPage />} />
         <Route path="framework" element={<FrameworkPage />} />
         <Route path="interviewers" element={<InterviewersPage />} />
@@ -39,14 +42,25 @@ function AppRoutes() {
   );
 }
 
-export default function App() {
+function HrApp() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
+        <HrRoutes />
       </ToastProvider>
     </AuthProvider>
+  );
+}
+
+// Two sites in one deployment: /admin (site administrators, own sign-in) and
+// everything else (the HR panel).
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/admin/*" element={<AdminApp />} />
+        <Route path="/*" element={<HrApp />} />
+      </Routes>
+    </BrowserRouter>
   );
 }

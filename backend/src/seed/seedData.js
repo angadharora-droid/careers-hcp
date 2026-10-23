@@ -708,7 +708,9 @@ COMPETENCIES.push(
 
 // Interviewer logins are no longer invented here — they come from the real panel in
 // seed/panelData.js (transcribed from Interview_Panel.xlsx). Only the HR Panel login
-// is seeded directly.
+// is seeded directly, plus the site administrator (/admin). On a live database
+// that predates /admin, grant admin with scripts/grantAdmin.mjs instead.
 export const USERS = [
   { name: 'HR Admin', email: 'hr@cph.in', roles: ['hr_admin'], department: 'Human Resources', designation: 'HR Manager', password: 'hr@2026' },
+  { name: 'Site Admin', email: 'siteadmin@cph.in', roles: ['admin'], department: '', designation: 'Site Administrator', password: 'admin@2026' },
 ];

@@ -287,6 +287,20 @@ export function scoreSummary(scores, rounds) {
   };
 }
 
+// Extra departments on a user account: trimmed, de-duplicated (case-insensitively),
+// and never repeating the home department — membership itself covers that one.
+export function cleanDepartments(list, primary = '') {
+  const seen = new Set(String(primary).trim() ? [String(primary).trim().toLowerCase()] : []);
+  const out = [];
+  for (const d of Array.isArray(list) ? list : []) {
+    const t = String(d).trim();
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    out.push(t);
+  }
+  return out;
+}
+
 export function makeReferenceId() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';

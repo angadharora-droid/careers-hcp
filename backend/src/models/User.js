@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 
-export const ROLES = ['hr_admin', 'interviewer'];
+/* 'admin' is the site administrator who runs the HR panel's /admin section: manages every
+   account and decides who may upload the HRMS employee report. It is granted
+   only from /admin — HR's Interviewers screen can hand out the
+   other two roles but never this one, so HR cannot promote itself. */
+export const ROLES = ['hr_admin', 'interviewer', 'admin'];
+export const HR_GRANTABLE_ROLES = ['hr_admin', 'interviewer'];
 
 // A person can hold both roles on one login: Parag chairs interview rounds AND runs
 // the HR panel. `roles` is the source of truth; `role` survives as the primary role
@@ -21,6 +26,12 @@ const userSchema = new mongoose.Schema(
     departments: { type: [String], default: [] },
     designation: { type: String, default: '' },
     password_hash: { type: String, required: true },
+    // Set by the administrator: this person may upload the HRMS employee report
+    // from the HR panel. Admins can always upload.
+    can_upload_reports: { type: Boolean, default: false },
+    // A disabled account keeps its history (panel assignments, scores, uploads)
+    // but can no longer sign in — deleting it would orphan those records.
+    active: { type: Boolean, default: true },
   },
   { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
 );
@@ -33,6 +44,10 @@ userSchema.methods.hasRole = function (...roles) {
   return roles.some((r) => this.roles.includes(r));
 };
 
+userSchema.methods.canUploadReports = function () {
+  return this.hasRole('admin') || this.can_upload_reports === true;
+};
+
 userSchema.methods.toSafeJSON = function () {
   return {
     id: this._id,
@@ -43,6 +58,9 @@ userSchema.methods.toSafeJSON = function () {
     department: this.department,
     departments: this.departments || [],
     designation: this.designation,
+    // The flag as set — an admin can upload whether or not it is ticked.
+    can_upload_reports: this.can_upload_reports === true,
+    active: this.active !== false,
   };
 };
 

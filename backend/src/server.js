@@ -20,6 +20,8 @@ import gradeRoutes from './routes/grades.js';
 import competencyRoutes from './routes/competencies.js';
 import dashboardRoutes from './routes/dashboard.js';
 import interviewerRoutes from './routes/interviewer.js';
+import adminRoutes from './routes/admin.js';
+import employeeReportRoutes from './routes/employeeReports.js';
 
 const app = express();
 app.use(cors());
@@ -38,6 +40,8 @@ app.use('/api/grades', gradeRoutes);
 app.use('/api/competencies', competencyRoutes);
 app.use('/api/dashboard', dashboardRoutes);    // HR
 app.use('/api/interviewer', interviewerRoutes); // interviewers, scoped by panel_assignments
+app.use('/api/admin', adminRoutes);            // HR panel /admin — account management (role admin)
+app.use('/api/employee-reports', employeeReportRoutes); // HRMS export: staged + compared, never merged here
 
 // Uploaded candidate documents — any authenticated internal user (HR / interviewer).
 // Bytes live in MongoDB (CandidateDocument) so they survive redeploys/restarts;

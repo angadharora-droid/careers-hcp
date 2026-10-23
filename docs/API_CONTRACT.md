@@ -9,12 +9,16 @@ Internal panels authenticate with `Authorization: Bearer <token>`.
 
 | Endpoint | Body | Response |
 |---|---|---|
-| `POST /auth/login` | `{ email, password }` | `{ token, user: { id, name, email, role, roles, department, designation } }` |
+| `POST /auth/login` | `{ email, password }` | `{ token, user: { id, name, email, role, roles, department, designation, can_upload_reports, active } }` |
 | `GET /auth/me` | — | `{ user }` |
 
-Roles: `hr_admin`, `interviewer`. **An account can hold both** — check membership of
+Roles: `hr_admin`, `interviewer`, `admin`. **An account can hold several** — check membership of
 `roles`, not equality against `role`. `role` is the primary role (`roles[0]`), kept for
 display and older clients. A route admits anyone holding *any* of its required roles.
+`admin` is the site administrator (the `/admin` site, own sign-in, served by the HR panel) and is granted only through `/admin/users`
+(or `npm run grant-admin` for the first one). `can_upload_reports` is the admin-set
+permission to upload the HRMS employee report. A disabled account (`active: false`) gets
+`403` on login and `401` on every authed call.
 
 Seeded logins — panellists come from `Interview_Panel.xlsx` via `seed/panelData.js`
 (28 accounts, password `panel@2026`, override with `SEED_PANEL_PASSWORD`):
@@ -375,6 +379,29 @@ Every profile is **3 skills + 2 knowledge**: skills `practical 10 + problem 10 +
 ### Users
 - `GET /users?role=interviewer` → `{ users }` — matches anyone *holding* that role, so dual-role staff appear in both the interviewer and the HR directory.
 - `POST /users` `{ name, email, password, roles: ["hr_admin","interviewer"], department, designation }` → `201 { user }`. A single `role` string is still accepted; omitting both defaults to `interviewer`.
+- HR grants `hr_admin` / `interviewer` only. `PATCH /users/:id` on an account holding `admin` is `403` unless the caller is an admin too, and an HR role edit never drops an existing `admin` role. Role lookups (`?role=`) leave out disabled accounts.
+
+### Employee report — HRMS export (read: `hr_admin` or `admin`)
+A **staging** area: each upload is stored as its own `EmployeeReport` and compared against the
+register on every read. Nothing here writes to positions or applications.
+- `POST /employee-reports` — **multipart**, field `file` (`.xlsx`, ≤5 MB). Needs `admin` or `can_upload_reports`.
+  Header row (within the first 10 rows) must carry `Emp ID`, `Emp Name` and `Positioncontrolnumberpcn`; other
+  columns are optional. PAN, UAN, DOB and blood group are never stored. → `201 { report, summary }`; `400` with a reason for a wrong file.
+- `GET /employee-reports` → `{ reports: [{ id, original_name, uploaded_by_name, uploaded_at, row_count, units, companies, skipped_count, summary }] }` — newest first; `summary` is as at upload.
+- `GET /employee-reports/:id` → `{ report: {…, skipped}, summary, rows, register_only, checked_at }`, recomputed live.
+  Each row: the HRMS fields + `active`, `outcome`, `issues: [{ level: "error|warn|info", text }]`, `seat` (by PCN) and
+  `application` (matched by employee code → phone → email → name, with `match_basis`).
+  `outcome` is one of `matched`, `register_differs`, `pcn_conflict` (two active employees on one PCN in HRMS),
+  `unknown_pcn`, `no_pcn`, `left_seat_held` (left in HRMS, register still has them in a seat), `left_clear`.
+  `register_only` lists Filled seats, in the units the report covers, with no active employee on their PCN
+  (`level: "info"` when the selection is still awaiting its joining date).
+- `DELETE /employee-reports/:id` — `admin` only.
+
+## Admin (role `admin`)
+- `GET /admin/users` → `{ users }` — every account, disabled ones included.
+- `POST /admin/users` `{ name, email, password, roles, can_upload_reports, department, departments, designation }` → `201 { user }`.
+- `PATCH /admin/users/:id` — any of the above plus `active`; only fields sent change, blank `password` keeps it.
+  Refused: removing your own admin role, disabling yourself, or leaving no active `admin` / `hr_admin`.
 
 ## Interviewer (role `interviewer`)
 

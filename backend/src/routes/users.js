@@ -1,29 +1,20 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import User, { ROLES } from '../models/User.js';
+import User, { HR_GRANTABLE_ROLES as ROLES } from '../models/User.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { cleanDepartments } from '../utils/helpers.js';
 
+/* HR's account screen. It grants the HR and interviewer roles only — the site
+   administrator role, the report-upload permission and disabling an account all
+   live under /admin (routes/admin.js). */
 const router = Router();
 router.use(requireAuth, requireRole('hr_admin'));
-
-// Extra departments: trimmed, de-duplicated (case-insensitively), and never
-// repeating the home department — membership itself already covers that one.
-function cleanDepartments(list, primary = '') {
-  const seen = new Set(String(primary).trim() ? [String(primary).trim().toLowerCase()] : []);
-  const out = [];
-  for (const d of Array.isArray(list) ? list : []) {
-    const t = String(d).trim();
-    if (!t || seen.has(t.toLowerCase())) continue;
-    seen.add(t.toLowerCase());
-    out.push(t);
-  }
-  return out;
-}
 
 // GET /api/users?role=interviewer — interviewer directory for panel appointment.
 // Matches anyone HOLDING that role, so dual-role staff appear in both directories.
 router.get('/', async (req, res) => {
-  const filter = req.query.role ? { roles: req.query.role } : {};
+  // A role lookup feeds a picker, so disabled accounts stay out of it.
+  const filter = req.query.role ? { roles: req.query.role, active: { $ne: false } } : {};
   const users = await User.find(filter).sort('name');
   res.json({ users: users.map((u) => u.toSafeJSON()) });
 });
@@ -55,6 +46,10 @@ router.patch('/:id', async (req, res) => {
   try {
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ error: 'Account not found' });
+    // Otherwise an HR admin could reset the administrator's password and sign in as them.
+    if (user.hasRole('admin') && !req.user.hasRole('admin')) {
+      return res.status(403).json({ error: 'This account is managed under Admin (/admin)' });
+    }
     const { name, email, password, role, roles, department, departments, designation } = req.body || {};
 
     if (name !== undefined) {
@@ -81,7 +76,8 @@ router.patch('/:id', async (req, res) => {
       if (losingHr && (await User.countDocuments({ roles: 'hr_admin' })) <= 1) {
         return res.status(400).json({ error: 'This is the last HR admin account — grant HR admin to someone else first' });
       }
-      user.roles = wanted;
+      // HR cannot see or set the admin role here, so an edit must not drop it either.
+      user.roles = user.hasRole('admin') ? [...wanted, 'admin'] : wanted;
     }
 
     if (password !== undefined && String(password) !== '') {
