@@ -2,7 +2,9 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import User, { HR_GRANTABLE_ROLES as ROLES } from '../models/User.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { cleanDepartments, credentialProblem } from '../utils/helpers.js';
+import {
+  cleanDepartments, credentialProblem, cleanLoginId, loginIdProblem, LOGIN_ID_TAKEN, duplicateUserMessage,
+} from '../utils/helpers.js';
 
 /* HR's account screen. It grants the HR and interviewer roles only — the site
    administrator role, the report-upload permission and disabling an account all
@@ -23,21 +25,26 @@ router.get('/', async (req, res) => {
 // Accepts `roles: ['hr_admin','interviewer']`, or a single `role` for older clients.
 router.post('/', async (req, res) => {
   try {
-    const { name, email, password, role, roles, department, departments, designation } = req.body || {};
+    const { name, email, loginId, password, role, roles, department, departments, designation } = req.body || {};
     if (!name || !email || !password) return res.status(400).json({ error: 'Name, email and PIN or password required' });
     const problem = credentialProblem(password);
     if (problem) return res.status(400).json({ error: problem });
+    const login = cleanLoginId(loginId);
+    const idProblem = loginIdProblem(login);
+    if (idProblem) return res.status(400).json({ error: idProblem });
+    if (login && (await User.exists({ loginId: login }))) return res.status(409).json({ error: LOGIN_ID_TAKEN });
     const wanted = (Array.isArray(roles) && roles.length ? roles : [role])
       .filter((r) => ROLES.includes(r));
     const user = await User.create({
       name, email, department, designation,
+      ...(login ? { loginId: login } : {}),
       departments: cleanDepartments(departments, department),
       roles: wanted.length ? [...new Set(wanted)] : ['interviewer'],
       password_hash: await bcrypt.hash(password, 10),
     });
     res.status(201).json({ user: user.toSafeJSON() });
   } catch (err) {
-    res.status(err.code === 11000 ? 409 : 400).json({ error: err.code === 11000 ? 'Email already registered' : err.message });
+    res.status(err.code === 11000 ? 409 : 400).json({ error: err.code === 11000 ? duplicateUserMessage(err) : err.message });
   }
 });
 
@@ -51,7 +58,7 @@ router.patch('/:id', async (req, res) => {
     if (user.hasRole('admin') && !req.user.hasRole('admin')) {
       return res.status(403).json({ error: 'This account is managed under Admin (/admin)' });
     }
-    const { name, email, password, role, roles, department, departments, designation } = req.body || {};
+    const { name, email, loginId, password, role, roles, department, departments, designation } = req.body || {};
 
     if (name !== undefined) {
       if (!String(name).trim()) return res.status(400).json({ error: 'Name cannot be empty' });
@@ -60,6 +67,16 @@ router.patch('/:id', async (req, res) => {
     if (email !== undefined) {
       if (!String(email).trim()) return res.status(400).json({ error: 'Email cannot be empty' });
       user.email = String(email).trim().toLowerCase();
+    }
+    // A blank login ID removes it (the field is unset, never stored as '').
+    if (loginId !== undefined) {
+      const login = cleanLoginId(loginId);
+      const idProblem = loginIdProblem(login);
+      if (idProblem) return res.status(400).json({ error: idProblem });
+      if (login && login !== user.loginId && (await User.exists({ loginId: login, _id: { $ne: user._id } }))) {
+        return res.status(409).json({ error: LOGIN_ID_TAKEN });
+      }
+      user.loginId = login || undefined;
     }
     if (department !== undefined) user.department = String(department).trim();
     if (departments !== undefined) user.departments = cleanDepartments(departments, department !== undefined ? department : user.department);
@@ -93,7 +110,7 @@ router.patch('/:id', async (req, res) => {
     await user.save();
     res.json({ user: user.toSafeJSON() });
   } catch (err) {
-    res.status(err.code === 11000 ? 409 : 400).json({ error: err.code === 11000 ? 'Email already registered' : err.message });
+    res.status(err.code === 11000 ? 409 : 400).json({ error: err.code === 11000 ? duplicateUserMessage(err) : err.message });
   }
 });
 

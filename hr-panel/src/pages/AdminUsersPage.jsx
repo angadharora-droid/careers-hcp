@@ -6,7 +6,7 @@ import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { ErrorBox, Empty, TableSkeleton } from '../components/LoadState';
 import { UserPlus, Users, Search, X, Inbox } from '../components/Icons';
-import { credentialProblem, CREDENTIAL_HINT } from '../lib/credential';
+import { credentialProblem, CREDENTIAL_HINT, loginIdProblem, LOGIN_ID_HINT } from '../lib/credential';
 
 // The /admin site's own session — never the HR panel's.
 const { api } = adminClient;
@@ -55,6 +55,7 @@ function UserModal({ user, onClose, onSaved }) {
   const [form, setForm] = useState(() => ({
     name: user?.name || '',
     email: user?.email || '',
+    loginId: user?.loginId || '',
     password: '',
     roles: user?.roles || ['hr_admin'],
     can_upload_reports: Boolean(user?.can_upload_reports),
@@ -66,6 +67,7 @@ function UserModal({ user, onClose, onSaved }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const pwProblem = form.password ? credentialProblem(form.password) : '';
+  const idProblem = loginIdProblem(form.loginId);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const toggleRole = (role) => setForm((f) => ({
     ...f,
@@ -76,6 +78,7 @@ function UserModal({ user, onClose, onSaved }) {
     e.preventDefault();
     setErr(null);
     if (!form.name.trim() || !form.email.trim()) { setErr('Name and email are required'); return; }
+    if (idProblem) { setErr(idProblem); return; }
     if (!editing && !form.password) { setErr('Set a PIN or password for the new account'); return; }
     if (pwProblem) { setErr(pwProblem); return; }
     if (!form.roles.length) { setErr('Tick at least one panel this person can sign in to'); return; }
@@ -84,6 +87,7 @@ function UserModal({ user, onClose, onSaved }) {
       const body = {
         name: form.name.trim(),
         email: form.email.trim(),
+        loginId: form.loginId.trim(), // blank clears it
         roles: form.roles,
         can_upload_reports: form.can_upload_reports,
         department: form.department.trim(),
@@ -102,7 +106,7 @@ function UserModal({ user, onClose, onSaved }) {
       onSaved();
       onClose();
     } catch (ex) {
-      setErr(ex.message); // duplicate email, last-admin and self-lockout guards
+      setErr(ex.message); // duplicate email / login ID, last-admin and self-lockout guards
     } finally {
       setBusy(false);
     }
@@ -120,6 +124,20 @@ function UserModal({ user, onClose, onSaved }) {
           <div>
             <label className="lbl" htmlFor="um-email">Email <span className="text-brand-red">*</span></label>
             <input id="um-email" className="inp" type="email" inputMode="email" autoComplete="off" value={form.email} onChange={set('email')} />
+          </div>
+          <div>
+            <label className="lbl" htmlFor="um-loginid">Login ID</label>
+            <input
+              id="um-loginid"
+              className="inp"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={form.loginId}
+              onChange={set('loginId')}
+              placeholder="e.g. rakesh.k"
+            />
+            <p className={`mini mt-1 ${idProblem ? 'text-brand-red' : ''}`}>{idProblem || `${LOGIN_ID_HINT}.`}</p>
           </div>
           <div>
             <label className="lbl" htmlFor="um-pw">
@@ -256,7 +274,7 @@ export default function UsersPage() {
     else if (show) list = list.filter((u) => u.roles.includes(show));
     const needle = q.trim().toLowerCase();
     if (needle) {
-      list = list.filter((u) => [u.name, u.email, u.designation, u.department]
+      list = list.filter((u) => [u.name, u.email, u.loginId, u.designation, u.department]
         .some((v) => String(v || '').toLowerCase().includes(needle)));
     }
     return list;
@@ -293,7 +311,7 @@ export default function UsersPage() {
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
             <input
               className="inp w-auto min-w-[240px] pl-8"
-              placeholder="Search name / email / department…"
+              placeholder="Search name / email / login ID / department…"
               aria-label="Search accounts"
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -320,14 +338,14 @@ export default function UsersPage() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>Name</th><th>Email</th><th>Can Sign In To</th><th>Report Upload</th>
+                  <th>Name</th><th>Email</th><th>Login ID</th><th>Can Sign In To</th><th>Report Upload</th>
                   <th>Department</th><th>Status</th><th><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={7}>
+                    <td colSpan={8}>
                       <Empty icon={anyFilter ? Inbox : Users} title={anyFilter ? 'No accounts match' : 'No accounts yet'}>
                         {anyFilter ? 'Try widening the search or clearing the filter.' : 'Use Add user to create the first account.'}
                       </Empty>
@@ -340,6 +358,7 @@ export default function UsersPage() {
                       {u.designation && <div className="mini">{u.designation}</div>}
                     </td>
                     <td>{u.email}</td>
+                    <td>{u.loginId || <span className="mini">—</span>}</td>
                     <td><AccessChips roles={u.roles} /></td>
                     <td>
                       {u.roles.includes('admin') ? (

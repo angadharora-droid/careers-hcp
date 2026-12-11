@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import User from '../models/User.js';
 import { signToken, requireAuth } from '../middleware/auth.js';
 import { isSsoApp, verifySsoToken } from '../lib/ssoClient.js';
+import { cleanLoginId } from '../utils/helpers.js';
 
 const router = Router();
 
@@ -12,11 +13,14 @@ const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 5;
 
 // POST /api/auth/login  { email, password } → { token, user }
-// `password` is the account's PIN or password — both are checked against password_hash.
+// `email` is the account's email or its login ID: with an '@' it is looked up as an
+// email, otherwise as a login ID (lower-cased). `password` is the account's PIN or
+// password — both are checked against password_hash.
 router.post('/login', async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Email and PIN or password required' });
-  const user = await User.findOne({ email: String(email).toLowerCase() });
+  const who = String(email);
+  const user = await User.findOne(who.includes('@') ? { email: who.toLowerCase() } : { loginId: cleanLoginId(who) });
   if (!user) return res.status(401).json({ error: 'Invalid email or PIN/password' });
   if (user.lockedUntil && user.lockedUntil > new Date()) {
     const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);

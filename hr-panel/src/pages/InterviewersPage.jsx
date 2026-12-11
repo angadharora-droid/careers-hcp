@@ -6,9 +6,9 @@ import { useAuth } from '../context/AuthContext';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { UserPlus, Users } from '../components/Icons';
-import { credentialProblem, CREDENTIAL_HINT } from '../lib/credential';
+import { credentialProblem, CREDENTIAL_HINT, loginIdProblem, LOGIN_ID_HINT } from '../lib/credential';
 
-const EMPTY_FORM = { name: '', email: '', department: '', departments: '', designation: '', password: '', role: 'interviewer' };
+const EMPTY_FORM = { name: '', email: '', loginId: '', department: '', departments: '', designation: '', password: '', role: 'interviewer' };
 
 // "Also in departments" is typed comma-separated; the server trims and de-duplicates.
 const splitDepartments = (s) => String(s || '').split(',').map((d) => d.trim()).filter(Boolean);
@@ -57,7 +57,7 @@ function EditAccountModal({ user, onClose, onSaved }) {
     return r.includes('hr_admin') ? 'hr_admin' : 'interviewer';
   };
   const [form, setForm] = useState({
-    name: user.name || '', email: user.email || '',
+    name: user.name || '', email: user.email || '', loginId: user.loginId || '',
     department: user.department || '', departments: (user.departments || []).join(', '),
     designation: user.designation || '',
     role: roleOf(user), password: '',
@@ -65,17 +65,20 @@ function EditAccountModal({ user, onClose, onSaved }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const pwProblem = form.password ? credentialProblem(form.password) : '';
+  const idProblem = loginIdProblem(form.loginId);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function save(e) {
     e.preventDefault();
     setErr(null);
     if (!form.name.trim() || !form.email.trim()) { setErr('Name and email are required'); return; }
+    if (idProblem) { setErr(idProblem); return; }
     if (pwProblem) { setErr(pwProblem); return; }
     setBusy(true);
     try {
       const body = {
         name: form.name.trim(), email: form.email.trim(),
+        loginId: form.loginId.trim(), // blank clears it
         department: form.department.trim(), departments: splitDepartments(form.departments),
         designation: form.designation.trim(),
         roles: form.role === 'both' ? ['interviewer', 'hr_admin'] : [form.role],
@@ -86,7 +89,7 @@ function EditAccountModal({ user, onClose, onSaved }) {
       onSaved();
       onClose();
     } catch (ex) {
-      setErr(ex.message); // duplicate email / last-HR-admin / self-lockout guards
+      setErr(ex.message); // duplicate email or login ID / last-HR-admin / self-lockout guards
     } finally {
       setBusy(false);
     }
@@ -104,6 +107,11 @@ function EditAccountModal({ user, onClose, onSaved }) {
           <div>
             <label className="lbl" htmlFor="ea-email">Email <span className="text-brand-red">*</span></label>
             <input id="ea-email" className="inp" type="email" inputMode="email" value={form.email} onChange={set('email')} />
+          </div>
+          <div>
+            <label className="lbl" htmlFor="ea-loginid">Login ID</label>
+            <input id="ea-loginid" className="inp" autoComplete="off" autoCapitalize="none" spellCheck={false} value={form.loginId} onChange={set('loginId')} placeholder="e.g. rakesh.k" />
+            <p className={`mini mt-1 ${idProblem ? 'text-brand-red' : ''}`}>{idProblem || `${LOGIN_ID_HINT}.`}</p>
           </div>
           <div>
             <label className="lbl" htmlFor="ea-role">Role</label>
@@ -169,6 +177,7 @@ export default function InterviewersPage() {
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const pwProblem = form.password ? credentialProblem(form.password) : '';
+  const idProblem = loginIdProblem(form.loginId);
 
   async function create(e) {
     e.preventDefault();
@@ -177,12 +186,14 @@ export default function InterviewersPage() {
       setFormErr('Name, email and PIN or password are required');
       return;
     }
+    if (idProblem) { setFormErr(idProblem); return; }
     if (pwProblem) { setFormErr(pwProblem); return; }
     setBusy(true);
     try {
       await api.post('/users', {
         name: form.name.trim(),
         email: form.email.trim(),
+        loginId: form.loginId.trim(),
         department: form.department.trim(),
         departments: splitDepartments(form.departments),
         designation: form.designation.trim(),
@@ -193,7 +204,7 @@ export default function InterviewersPage() {
       setForm(EMPTY_FORM);
       load();
     } catch (ex) {
-      setFormErr(ex.message); // e.g. 409 "Email already registered"
+      setFormErr(ex.message); // e.g. 409 "Email already registered" / "That login ID is already taken."
     } finally {
       setBusy(false);
     }
@@ -210,7 +221,7 @@ export default function InterviewersPage() {
         <h2 className="card-h">Registered Accounts <span className="r">{users.length} account{users.length === 1 ? '' : 's'}</span></h2>
         <div className="infobar">
           Panel appointment in the applicant drawer picks from the <b>interviewer</b> accounts below — panellists sign in to the Interview Panel with these logins and score independently.
-          Use <b>Edit</b> to correct a name, email, department or role, or to reset a PIN or password.
+          Use <b>Edit</b> to correct a name, email, login ID, department or role, or to reset a PIN or password.
           <b>Also in Departments</b> lists extra departments a person interviews for, so they surface in those departments&rsquo; panel suggestions too.
         </div>
         <ErrorBox error={err} onRetry={load} />
@@ -224,13 +235,14 @@ export default function InterviewersPage() {
           <div className="tbl-scroll">
             <table className="tbl">
               <thead>
-                <tr><th>Name</th><th>Email</th><th>Role</th><th>Department</th><th>Designation</th><th /></tr>
+                <tr><th>Name</th><th>Email</th><th>Login ID</th><th>Role</th><th>Department</th><th>Designation</th><th /></tr>
               </thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>
                     <td className="font-bold">{u.name}</td>
                     <td>{u.email}</td>
+                    <td>{u.loginId || '—'}</td>
                     <td><RoleChips roles={u.roles} role={u.role} active={u.active} /></td>
                     <td>
                       {u.department || (u.departments?.length ? '' : '—')}
@@ -270,6 +282,11 @@ export default function InterviewersPage() {
             <div>
               <label className="lbl">Email <span className="text-brand-red">*</span></label>
               <input className="inp" type="email" autoComplete="off" inputMode="email" value={form.email} onChange={set('email')} placeholder="name@cph.in" />
+            </div>
+            <div>
+              <label className="lbl">Login ID</label>
+              <input className="inp" autoComplete="off" autoCapitalize="none" spellCheck={false} value={form.loginId} onChange={set('loginId')} placeholder="e.g. rakesh.k" />
+              <p className={`mini mt-1 ${idProblem ? 'text-brand-red' : ''}`}>{idProblem || `${LOGIN_ID_HINT}.`}</p>
             </div>
             <div>
               <label className="lbl">Role</label>

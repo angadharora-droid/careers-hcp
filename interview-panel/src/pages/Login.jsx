@@ -45,16 +45,17 @@ export default function Login() {
 
         <form onSubmit={onSubmit} className="text-left">
           <label className={labelCls} htmlFor="login-email">
-            Email
+            Email or login ID
           </label>
           <input
             id="login-email"
             ref={emailRef}
-            type="email"
+            type="text"
             required
             autoFocus
-            autoComplete="email"
-            inputMode="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             className={inputCls}
             value={email}
             onChange={(e) => setEmail(e.target.value)}

@@ -15,3 +15,16 @@ export function credentialProblem(value) {
   }
   return v.length < 6 ? 'Password must be at least 6 characters (or use a 6-digit PIN)' : '';
 }
+
+// Same rule as the backend (loginIdProblem in backend/src/utils/helpers.js): an optional
+// login ID, trimmed and lower-cased, of 3-30 small letters, digits, dot, underscore or
+// hyphen, starting with a letter. The person can then sign in with it instead of the email.
+export const LOGIN_ID_HINT = 'Optional — lets this person sign in with it instead of the email';
+
+// '' when the value may be set (blank included), otherwise what is wrong with it.
+export function loginIdProblem(value) {
+  const v = String(value ?? '').trim().toLowerCase();
+  return v && !/^[a-z][a-z0-9._-]{2,29}$/.test(v)
+    ? 'Login ID: 3 to 30 letters, numbers, dots, dashes or underscores, starting with a letter (for example rakesh.k).'
+    : '';
+}

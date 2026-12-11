@@ -316,6 +316,26 @@ export function credentialProblem(value) {
   return v.length < 6 ? 'Password must be at least 6 characters (or use a 6-digit PIN)' : '';
 }
 
+// A login ID is set by whoever manages accounts so a person can sign in without
+// typing their email. Kept trimmed and lower-case: 3-30 small letters, digits, dot,
+// underscore or hyphen, starting with a letter, so it never looks like an email
+// (no '@') or a phone number. Blank means "no login ID".
+export const LOGIN_ID_RULE = 'Login ID: 3 to 30 letters, numbers, dots, dashes or underscores, starting with a letter (for example rakesh.k).';
+export const LOGIN_ID_TAKEN = 'That login ID is already taken.';
+export const cleanLoginId = (value) => String(value ?? '').trim().toLowerCase();
+
+// '' when the value may be set (blank included), otherwise what is wrong with it.
+export function loginIdProblem(value) {
+  const v = cleanLoginId(value);
+  return v && !/^[a-z][a-z0-9._-]{2,29}$/.test(v) ? LOGIN_ID_RULE : '';
+}
+
+// A duplicate-key error on the users collection: the login ID index, or the email one.
+export function duplicateUserMessage(err) {
+  const onLoginId = Boolean(err?.keyPattern?.loginId) || /loginId/.test(String(err?.message || ''));
+  return onLoginId ? LOGIN_ID_TAKEN : 'Email already registered';
+}
+
 export function makeReferenceId() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';

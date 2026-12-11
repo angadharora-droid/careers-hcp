@@ -417,5 +417,115 @@ const dash = await req('GET', '/dashboard/summary', { token: hr });
 ok('dashboard: SLA/aging computed', dash.status === 200 && dash.json.positions_total >= 67 && Array.isArray(dash.json.aging_vacancies));
 ok('dashboard: red flag queue count = 1', dash.json.red_flag_queue_count === 1);
 
+// Login ID: set by whoever manages accounts (HR on /users, the administrator on
+// /admin/users); sign-in takes it in place of the email, in any case.
+const LOGIN_ID_RULE = 'Login ID: 3 to 30 letters, numbers, dots, dashes or underscores, starting with a letter (for example rakesh.k).';
+const LOGIN_ID_TAKEN = 'That login ID is already taken.';
+const adminLogin = await req('POST', '/auth/login', { body: { email: 'siteadmin@cph.in', password: 'admin@2026' } });
+ok('site admin login', adminLogin.status === 200 && adminLogin.json.user.roles.includes('admin'));
+const admin = adminLogin.json.token;
+
+const rakesh = await req('POST', '/users', {
+  token: hr,
+  body: { name: 'Rakesh K', email: 'rakesh.k@example.com', loginId: '  Rakesh.K ', password: 'panel@2026', roles: ['interviewer'] },
+});
+ok('HR sets a login ID on a new account, stored trimmed + lower-case',
+  rakesh.status === 201 && rakesh.json.user.loginId === 'rakesh.k', JSON.stringify(rakesh.json));
+const rakeshId = rakesh.json?.user?.id;
+
+const byId = await req('POST', '/auth/login', { body: { email: 'RAKESH.K', password: 'panel@2026' } });
+ok('sign in with the login ID in any case',
+  byId.status === 200 && byId.json.user.id === rakeshId && byId.json.user.roles.includes('interviewer'), JSON.stringify(byId.json));
+ok('login-ID sign-in token works', (await req('GET', '/auth/me', { token: byId.json?.token })).status === 200);
+const byEmail = await req('POST', '/auth/login', { body: { email: 'Rakesh.K@example.com', password: 'panel@2026' } });
+ok('email sign-in still works on an account with a login ID', byEmail.status === 200 && byEmail.json.user.id === rakeshId);
+
+const noSuchId = await req('POST', '/auth/login', { body: { email: 'nobody.here', password: 'panel@2026' } });
+const noSuchEmail = await req('POST', '/auth/login', { body: { email: 'nobody@example.com', password: 'panel@2026' } });
+ok('wrong login ID gets the same failure as a wrong email',
+  noSuchId.status === 401 && noSuchEmail.status === 401 && noSuchId.json.error === noSuchEmail.json.error,
+  JSON.stringify([noSuchId.json, noSuchEmail.json]));
+const wrongPin = await req('POST', '/auth/login', { body: { email: 'rakesh.k', password: '482913' } });
+ok('wrong PIN with a login ID gets the same failure', wrongPin.status === 401 && wrongPin.json.error === noSuchEmail.json.error);
+
+ok('login ID shown in the HR account list',
+  (await req('GET', '/users', { token: hr })).json.users.some((u) => u.id === rakeshId && u.loginId === 'rakesh.k'));
+ok('login ID shown in the admin account list',
+  (await req('GET', '/admin/users', { token: admin })).json.users.some((u) => u.id === rakeshId && u.loginId === 'rakesh.k'));
+
+const dupHr = await req('POST', '/users', {
+  token: hr,
+  body: { name: 'Rakesh Two', email: 'rakesh.two@example.com', loginId: 'RAKESH.K', password: 'panel@2026', roles: ['interviewer'] },
+});
+ok('duplicate login ID refused on HR create', dupHr.status === 409 && dupHr.json.error === LOGIN_ID_TAKEN, JSON.stringify(dupHr.json));
+const dupAdmin = await req('POST', '/admin/users', {
+  token: admin,
+  body: { name: 'Rakesh Three', email: 'rakesh.three@example.com', loginId: 'rakesh.k', password: 'panel@2026', roles: ['interviewer'] },
+});
+ok('duplicate login ID refused on admin create', dupAdmin.status === 409 && dupAdmin.json.error === LOGIN_ID_TAKEN, JSON.stringify(dupAdmin.json));
+
+for (const bad of ['ab', '1rakesh', 'rakesh@k', 'rakesh k', '_rakesh', 'a'.repeat(31), '9876543210']) {
+  const r = await req('POST', '/users', {
+    token: hr,
+    body: { name: 'Bad Id', email: 'bad.id@example.com', loginId: bad, password: 'panel@2026', roles: ['interviewer'] },
+  });
+  ok(`bad login ID "${bad}" refused on create`, r.status === 400 && r.json.error === LOGIN_ID_RULE, JSON.stringify(r.json));
+}
+
+// Two accounts with no login ID (and one created without the field at all) must
+// not collide on the unique index.
+const meena = await req('POST', '/admin/users', {
+  token: admin,
+  body: { name: 'Meena S', email: 'meena.s@example.com', loginId: '', password: 'panel@2026', roles: ['interviewer'] },
+});
+const sunil = await req('POST', '/admin/users', {
+  token: admin,
+  body: { name: 'Sunil P', email: 'sunil.p@example.com', password: 'panel@2026', roles: ['interviewer'] },
+});
+ok('accounts without a login ID are created side by side',
+  meena.status === 201 && sunil.status === 201 && meena.json.user.loginId === '' && sunil.json.user.loginId === '',
+  JSON.stringify([meena.json, sunil.json]));
+const meenaId = meena.json?.user?.id;
+const sunilId = sunil.json?.user?.id;
+
+const badEdit = await req('PATCH', `/admin/users/${meenaId}`, { token: admin, body: { loginId: 'meena@s' } });
+ok('bad login ID refused on edit', badEdit.status === 400 && badEdit.json.error === LOGIN_ID_RULE, JSON.stringify(badEdit.json));
+const dupEdit = await req('PATCH', `/admin/users/${meenaId}`, { token: admin, body: { loginId: 'Rakesh.K' } });
+ok('duplicate login ID refused on admin edit', dupEdit.status === 409 && dupEdit.json.error === LOGIN_ID_TAKEN, JSON.stringify(dupEdit.json));
+const dupHrEdit = await req('PATCH', `/users/${sunilId}`, { token: hr, body: { loginId: 'rakesh.k' } });
+ok('duplicate login ID refused on HR edit', dupHrEdit.status === 409 && dupHrEdit.json.error === LOGIN_ID_TAKEN, JSON.stringify(dupHrEdit.json));
+
+const setMeena = await req('PATCH', `/admin/users/${meenaId}`, { token: admin, body: { loginId: 'Meena_S' } });
+ok('admin sets a login ID on edit', setMeena.status === 200 && setMeena.json.user.loginId === 'meena_s', JSON.stringify(setMeena.json));
+const keepMeena = await req('PATCH', `/admin/users/${meenaId}`, { token: admin, body: { loginId: 'meena_s', designation: 'Chef' } });
+ok('saving an account with its own login ID is not a duplicate', keepMeena.status === 200 && keepMeena.json.user.loginId === 'meena_s');
+const changeMeena = await req('PATCH', `/admin/users/${meenaId}`, { token: admin, body: { loginId: 'meena-s2' } });
+ok('admin changes a login ID', changeMeena.status === 200 && changeMeena.json.user.loginId === 'meena-s2');
+ok('old login ID no longer signs in',
+  (await req('POST', '/auth/login', { body: { email: 'meena_s', password: 'panel@2026' } })).status === 401);
+ok('new login ID signs in',
+  (await req('POST', '/auth/login', { body: { email: 'meena-s2', password: 'panel@2026' } })).status === 200);
+const reuse = await req('PATCH', `/users/${sunilId}`, { token: hr, body: { loginId: 'meena_s' } });
+ok('a login ID freed by a change can be given to someone else', reuse.status === 200 && reuse.json.user.loginId === 'meena_s');
+
+const clearMeena = await req('PATCH', `/admin/users/${meenaId}`, { token: admin, body: { loginId: '' } });
+ok('admin clears a login ID', clearMeena.status === 200 && clearMeena.json.user.loginId === '', JSON.stringify(clearMeena.json));
+const clearSunil = await req('PATCH', `/users/${sunilId}`, { token: hr, body: { loginId: '   ' } });
+ok('HR clears a login ID (blank after trimming)', clearSunil.status === 200 && clearSunil.json.user.loginId === '');
+ok('cleared login ID no longer signs in',
+  (await req('POST', '/auth/login', { body: { email: 'meena-s2', password: 'panel@2026' } })).status === 401);
+ok('email still signs in after the login ID is cleared',
+  (await req('POST', '/auth/login', { body: { email: 'meena.s@example.com', password: 'panel@2026' } })).status === 200);
+const untouched = await req('PATCH', `/admin/users/${rakeshId}`, { token: admin, body: { designation: 'Steward' } });
+ok('an edit that does not send a login ID keeps it', untouched.status === 200 && untouched.json.user.loginId === 'rakesh.k');
+
+// The existing sign-in rules hold for login-ID sign-ins too.
+await req('PATCH', `/admin/users/${sunilId}`, { token: admin, body: { loginId: 'sunil.p', active: false } });
+const disabledById = await req('POST', '/auth/login', { body: { email: 'sunil.p', password: 'panel@2026' } });
+ok('disabled account refused by login ID', disabledById.status === 403, JSON.stringify(disabledById.json));
+for (let i = 0; i < 5; i++) await req('POST', '/auth/login', { body: { email: 'rakesh.k', password: 'wrong-pass' } });
+const lockedById = await req('POST', '/auth/login', { body: { email: 'rakesh.k', password: 'panel@2026' } });
+ok('wrong tries by login ID lock the account', lockedById.status === 423, JSON.stringify(lockedById.json));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

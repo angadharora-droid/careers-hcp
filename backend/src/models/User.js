@@ -14,6 +14,10 @@ const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
     email: { type: String, required: true, unique: true, lowercase: true },
+    // Optional sign-in name set by whoever manages accounts (loginIdProblem in
+    // utils/helpers.js). Left unset rather than '' when there is none, so the unique
+    // index below covers only accounts that have one.
+    loginId: { type: String, trim: true, lowercase: true },
     roles: {
       type: [String],
       enum: ROLES,
@@ -41,6 +45,9 @@ const userSchema = new mongoose.Schema(
   { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } }
 );
 
+// Unique among accounts that have a login ID; accounts without one stay out of the index.
+userSchema.index({ loginId: 1 }, { unique: true, partialFilterExpression: { loginId: { $gt: '' } } });
+
 userSchema.virtual('role').get(function () {
   return this.roles?.[0] || null;
 });
@@ -58,6 +65,7 @@ userSchema.methods.toSafeJSON = function () {
     id: this._id,
     name: this.name,
     email: this.email,
+    loginId: this.loginId || '',
     role: this.role,   // primary role
     roles: this.roles,
     department: this.department,

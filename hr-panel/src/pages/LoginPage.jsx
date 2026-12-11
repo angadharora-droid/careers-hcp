@@ -39,13 +39,14 @@ export default function LoginPage({
         </p>
 
         <form onSubmit={submit} className="text-left">
-          <label className="lbl" htmlFor="login-email">Email</label>
+          <label className="lbl" htmlFor="login-email">Email or login ID</label>
           <input
             id="login-email"
             className="inp"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder={placeholder}
