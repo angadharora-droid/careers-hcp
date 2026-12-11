@@ -61,7 +61,7 @@ export default function Login() {
             placeholder="gm@cph.in"
           />
           <label className={labelCls} htmlFor="login-password">
-            Password
+            PIN or password
           </label>
           <input
             id="login-password"
@@ -71,6 +71,7 @@ export default function Login() {
             className={inputCls}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            placeholder="6-digit PIN or password"
           />
           {error && (
             <p role="alert" className="text-brand-red text-xs mt-2">

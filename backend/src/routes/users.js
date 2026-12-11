@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import User, { HR_GRANTABLE_ROLES as ROLES } from '../models/User.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { cleanDepartments } from '../utils/helpers.js';
+import { cleanDepartments, credentialProblem } from '../utils/helpers.js';
 
 /* HR's account screen. It grants the HR and interviewer roles only — the site
    administrator role, the report-upload permission and disabling an account all
@@ -24,8 +24,9 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const { name, email, password, role, roles, department, departments, designation } = req.body || {};
-    if (!name || !email || !password) return res.status(400).json({ error: 'Name, email and password required' });
-    if (String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if (!name || !email || !password) return res.status(400).json({ error: 'Name, email and PIN or password required' });
+    const problem = credentialProblem(password);
+    if (problem) return res.status(400).json({ error: problem });
     const wanted = (Array.isArray(roles) && roles.length ? roles : [role])
       .filter((r) => ROLES.includes(r));
     const user = await User.create({
@@ -80,9 +81,13 @@ router.patch('/:id', async (req, res) => {
       user.roles = user.hasRole('admin') ? [...wanted, 'admin'] : wanted;
     }
 
+    // A new PIN/password also lifts a sign-in lock.
     if (password !== undefined && String(password) !== '') {
-      if (String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+      const problem = credentialProblem(password);
+      if (problem) return res.status(400).json({ error: problem });
       user.password_hash = await bcrypt.hash(String(password), 10);
+      user.failedAttempts = 0;
+      user.lockedUntil = null;
     }
 
     await user.save();

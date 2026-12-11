@@ -52,7 +52,7 @@ export default function LoginPage({
             required
             autoFocus
           />
-          <label className="lbl" htmlFor="login-password">Password</label>
+          <label className="lbl" htmlFor="login-password">PIN or password</label>
           <input
             id="login-password"
             className="inp"
@@ -60,7 +60,7 @@ export default function LoginPage({
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
+            placeholder="6-digit PIN or password"
             required
           />
           {err && (

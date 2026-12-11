@@ -6,6 +6,7 @@ import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { ErrorBox, Empty, TableSkeleton } from '../components/LoadState';
 import { UserPlus, Users, Search, X, Inbox } from '../components/Icons';
+import { credentialProblem, CREDENTIAL_HINT } from '../lib/credential';
 
 // The /admin site's own session — never the HR panel's.
 const { api } = adminClient;
@@ -64,6 +65,7 @@ function UserModal({ user, onClose, onSaved }) {
   }));
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
+  const pwProblem = form.password ? credentialProblem(form.password) : '';
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const toggleRole = (role) => setForm((f) => ({
     ...f,
@@ -74,7 +76,8 @@ function UserModal({ user, onClose, onSaved }) {
     e.preventDefault();
     setErr(null);
     if (!form.name.trim() || !form.email.trim()) { setErr('Name and email are required'); return; }
-    if (!editing && !form.password) { setErr('Set a password for the new account'); return; }
+    if (!editing && !form.password) { setErr('Set a PIN or password for the new account'); return; }
+    if (pwProblem) { setErr(pwProblem); return; }
     if (!form.roles.length) { setErr('Tick at least one panel this person can sign in to'); return; }
     setBusy(true);
     try {
@@ -120,7 +123,7 @@ function UserModal({ user, onClose, onSaved }) {
           </div>
           <div>
             <label className="lbl" htmlFor="um-pw">
-              {editing ? 'New Password' : <>Password <span className="text-brand-red">*</span></>}
+              {editing ? 'New PIN or Password' : <>PIN or Password <span className="text-brand-red">*</span></>}
             </label>
             <input
               id="um-pw"
@@ -129,8 +132,9 @@ function UserModal({ user, onClose, onSaved }) {
               autoComplete="new-password"
               value={form.password}
               onChange={set('password')}
-              placeholder={editing ? 'leave blank to keep current' : 'min 6 characters'}
+              placeholder={editing ? 'leave blank to keep current' : '6-digit PIN or password'}
             />
+            <p className={`mini mt-1 ${pwProblem ? 'text-brand-red' : ''}`}>{pwProblem || `${CREDENTIAL_HINT}.`}</p>
           </div>
           <div>
             <label className="lbl" htmlFor="um-desig">Designation</label>

@@ -7,13 +7,33 @@ import { isSsoApp, verifySsoToken } from '../lib/ssoClient.js';
 
 const router = Router();
 
+// Wrong PIN/password tries in a row before the account locks, and for how long.
+const MAX_ATTEMPTS = 5;
+const LOCK_MINUTES = 5;
+
 // POST /api/auth/login  { email, password } → { token, user }
+// `password` is the account's PIN or password — both are checked against password_hash.
 router.post('/login', async (req, res) => {
   const { email, password } = req.body || {};
-  if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
+  if (!email || !password) return res.status(400).json({ error: 'Email and PIN or password required' });
   const user = await User.findOne({ email: String(email).toLowerCase() });
-  if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-    return res.status(401).json({ error: 'Invalid email or password' });
+  if (!user) return res.status(401).json({ error: 'Invalid email or PIN/password' });
+  if (user.lockedUntil && user.lockedUntil > new Date()) {
+    const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
+    return res.status(423).json({ error: `Too many attempts. Try again in ${minutes} minute(s)` });
+  }
+  if (!(await bcrypt.compare(String(password), user.password_hash))) {
+    const after = await User.findOneAndUpdate({ _id: user._id }, { $inc: { failedAttempts: 1 } }, { new: true });
+    if (after && after.failedAttempts >= MAX_ATTEMPTS) {
+      await User.updateOne(
+        { _id: user._id },
+        { $set: { failedAttempts: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60000) } }
+      );
+    }
+    return res.status(401).json({ error: 'Invalid email or PIN/password' });
+  }
+  if (user.failedAttempts || user.lockedUntil) {
+    await User.updateOne({ _id: user._id }, { $set: { failedAttempts: 0, lockedUntil: null } });
   }
   if (user.active === false) {
     return res.status(403).json({ error: 'This account has been disabled — contact the administrator' });

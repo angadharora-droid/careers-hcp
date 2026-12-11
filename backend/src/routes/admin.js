@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import User, { ROLES } from '../models/User.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { cleanDepartments } from '../utils/helpers.js';
+import { cleanDepartments, credentialProblem } from '../utils/helpers.js';
 
 /* Account management behind the HR panel's /admin section. Unlike HR's account screen
    (routes/users.js) this can grant every role including 'admin', set who may
@@ -27,9 +27,10 @@ router.post('/users', async (req, res) => {
   try {
     const { name, email, password, roles, department, departments, designation, can_upload_reports } = req.body || {};
     if (!String(name || '').trim() || !String(email || '').trim() || !password) {
-      return res.status(400).json({ error: 'Name, email and password required' });
+      return res.status(400).json({ error: 'Name, email and PIN or password required' });
     }
-    if (String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    const problem = credentialProblem(password);
+    if (problem) return res.status(400).json({ error: problem });
     const wanted = cleanRoles(roles);
     if (!wanted.length) return res.status(400).json({ error: 'Give the account at least one kind of access' });
     const user = await User.create({
@@ -101,9 +102,13 @@ router.patch('/users/:id', async (req, res) => {
       user.active = active !== false;
     }
 
+    // A new PIN/password also lifts a sign-in lock.
     if (password !== undefined && String(password) !== '') {
-      if (String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+      const problem = credentialProblem(password);
+      if (problem) return res.status(400).json({ error: problem });
       user.password_hash = await bcrypt.hash(String(password), 10);
+      user.failedAttempts = 0;
+      user.lockedUntil = null;
     }
 
     await user.save();

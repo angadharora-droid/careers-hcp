@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import PageHeader from '../components/PageHeader';
 import Modal from '../components/Modal';
 import { UserPlus, Users } from '../components/Icons';
+import { credentialProblem, CREDENTIAL_HINT } from '../lib/credential';
 
 const EMPTY_FORM = { name: '', email: '', department: '', departments: '', designation: '', password: '', role: 'interviewer' };
 
@@ -63,12 +64,14 @@ function EditAccountModal({ user, onClose, onSaved }) {
   });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
+  const pwProblem = form.password ? credentialProblem(form.password) : '';
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function save(e) {
     e.preventDefault();
     setErr(null);
     if (!form.name.trim() || !form.email.trim()) { setErr('Name and email are required'); return; }
+    if (pwProblem) { setErr(pwProblem); return; }
     setBusy(true);
     try {
       const body = {
@@ -123,8 +126,9 @@ function EditAccountModal({ user, onClose, onSaved }) {
             <input id="ea-desig" className="inp" value={form.designation} onChange={set('designation')} />
           </div>
           <div>
-            <label className="lbl" htmlFor="ea-pw">New Password</label>
+            <label className="lbl" htmlFor="ea-pw">New PIN or Password</label>
             <input id="ea-pw" className="inp" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} placeholder="leave blank to keep current" />
+            <p className={`mini mt-1 ${pwProblem ? 'text-brand-red' : ''}`}>{pwProblem || `${CREDENTIAL_HINT}.`}</p>
           </div>
         </div>
         <ErrorBox error={err} />
@@ -164,14 +168,16 @@ export default function InterviewersPage() {
   useEffect(() => { load(); }, [load]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const pwProblem = form.password ? credentialProblem(form.password) : '';
 
   async function create(e) {
     e.preventDefault();
     setFormErr(null);
     if (!form.name.trim() || !form.email.trim() || !form.password) {
-      setFormErr('Name, email and password are required');
+      setFormErr('Name, email and PIN or password are required');
       return;
     }
+    if (pwProblem) { setFormErr(pwProblem); return; }
     setBusy(true);
     try {
       await api.post('/users', {
@@ -204,7 +210,7 @@ export default function InterviewersPage() {
         <h2 className="card-h">Registered Accounts <span className="r">{users.length} account{users.length === 1 ? '' : 's'}</span></h2>
         <div className="infobar">
           Panel appointment in the applicant drawer picks from the <b>interviewer</b> accounts below — panellists sign in to the Interview Panel with these logins and score independently.
-          Use <b>Edit</b> to correct a name, email, department or role, or to reset a password.
+          Use <b>Edit</b> to correct a name, email, department or role, or to reset a PIN or password.
           <b>Also in Departments</b> lists extra departments a person interviews for, so they surface in those departments&rsquo; panel suggestions too.
         </div>
         <ErrorBox error={err} onRetry={load} />
@@ -286,8 +292,9 @@ export default function InterviewersPage() {
               <input className="inp" value={form.designation} onChange={set('designation')} />
             </div>
             <div>
-              <label className="lbl">Password <span className="text-brand-red">*</span></label>
-              <input className="inp" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} placeholder="min 6 characters" />
+              <label className="lbl">PIN or Password <span className="text-brand-red">*</span></label>
+              <input className="inp" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} placeholder="6-digit PIN or password" />
+              <p className={`mini mt-1 ${pwProblem ? 'text-brand-red' : ''}`}>{pwProblem || `${CREDENTIAL_HINT}.`}</p>
             </div>
           </div>
           <ErrorBox error={formErr} />

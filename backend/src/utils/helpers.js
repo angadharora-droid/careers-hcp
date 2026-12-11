@@ -301,6 +301,21 @@ export function cleanDepartments(list, primary = '') {
   return out;
 }
 
+// A login is a 6-digit PIN or a password, both kept in password_hash. A PIN may not
+// be one digit repeated or a straight run up or down (111111, 123456, 654321);
+// anything else is a password of at least 6 characters. Returns '' when it may be set.
+export function credentialProblem(value) {
+  const v = String(value ?? '');
+  if (/^\d{6}$/.test(v)) {
+    const steps = new Set([...v].slice(1).map((d, i) => Number(d) - Number(v[i])));
+    const step = steps.size === 1 ? [...steps][0] : null;
+    return step === 0 || step === 1 || step === -1
+      ? 'That PIN is too easy to guess — avoid the same digit repeated or a run like 123456'
+      : '';
+  }
+  return v.length < 6 ? 'Password must be at least 6 characters (or use a 6-digit PIN)' : '';
+}
+
 export function makeReferenceId() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';

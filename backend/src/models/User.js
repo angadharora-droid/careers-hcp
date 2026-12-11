@@ -25,7 +25,12 @@ const userSchema = new mongoose.Schema(
     // who interviews for Corporate lists Corporate here and shows up in its picker.
     departments: { type: [String], default: [] },
     designation: { type: String, default: '' },
+    // A password or a 6-digit PIN — both hashed the same way (credentialProblem in utils/helpers.js).
     password_hash: { type: String, required: true },
+    // Wrong sign-in tries in a row, and the lock they set (routes/auth.js). Kept on the
+    // account so the lock holds across restarts; a PIN/password reset clears both.
+    failedAttempts: { type: Number, default: 0 },
+    lockedUntil: { type: Date, default: null },
     // Set by the administrator: this person may upload the HRMS employee report
     // from the HR panel. Admins can always upload.
     can_upload_reports: { type: Boolean, default: false },

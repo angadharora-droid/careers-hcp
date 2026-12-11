@@ -52,7 +52,8 @@ export async function api(path, { method = 'GET', body } = {}) {
     throw new Error('Network error — could not reach the server.');
   }
 
-  if (res.status === 401) {
+  // A wrong PIN/password at sign-in is also a 401: there the backend's own message is shown.
+  if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/sso')) {
     handleUnauthorized();
     throw new Error('Session expired — please log in again.');
   }
