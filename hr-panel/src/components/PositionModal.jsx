@@ -45,8 +45,10 @@ function FieldError({ id, msg }) {
   return <p id={id} className="field-err" role="alert">{msg}</p>;
 }
 
-// `position` = null → Add; otherwise Edit.
-export default function PositionModal({ position, grades, onClose, onSaved }) {
+/* `position` set → Edit that seat. Otherwise Add, and `template` (an existing seat)
+   pre-fills the role's details so one more seat of the same role is a single Save.
+   Only the role carries over: the new seat starts Vacant with no remarks of its own. */
+export default function PositionModal({ position, template, grades, onClose, onSaved }) {
   const toast = useToast();
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -54,25 +56,28 @@ export default function PositionModal({ position, grades, onClose, onSaved }) {
   const [fieldErrs, setFieldErrs] = useState({});
   const designationRef = useRef(null);
   const departmentRef = useRef(null);
-  const [form, setForm] = useState(() => ({
-    designation: position?.designation || '',
-    job_family: position?.job_family || '',
-    grade: position?.grade || (grades[0]?.code ?? 'C1'),
-    department: position?.department || '',
-    cost_centre: position?.cost_centre || '',
-    reports_to: position?.reports_to || '',
-    approver: position?.approver || 'General Manager',
-    salary_min: position?.salary_min ?? '',
-    salary_max: position?.salary_max ?? '',
-    status: position?.status || 'Vacant',
-    replacement_sla_days: position?.replacement_sla_days ?? 30,
-    is_critical: !!position?.is_critical,
-    is_revenue_generating: !!position?.is_revenue_generating,
-    is_guest_facing: !!position?.is_guest_facing,
-    competency_profile: position?.competency_profile || '',
-    remarks: position?.remarks || '',
-    job_description: position?.job_description || '',
-  }));
+  const [form, setForm] = useState(() => {
+    const src = position || template;
+    return {
+      designation: src?.designation || '',
+      job_family: src?.job_family || '',
+      grade: src?.grade || (grades[0]?.code ?? 'C1'),
+      department: src?.department || '',
+      cost_centre: src?.cost_centre || '',
+      reports_to: src?.reports_to || '',
+      approver: src?.approver || 'General Manager',
+      salary_min: src?.salary_min ?? '',
+      salary_max: src?.salary_max ?? '',
+      status: position?.status || 'Vacant',
+      replacement_sla_days: src?.replacement_sla_days ?? 30,
+      is_critical: !!src?.is_critical,
+      is_revenue_generating: !!src?.is_revenue_generating,
+      is_guest_facing: !!src?.is_guest_facing,
+      competency_profile: src?.competency_profile || '',
+      remarks: position?.remarks || '',
+      job_description: src?.job_description || '',
+    };
+  });
 
   const set = (k) => (e) => {
     const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
@@ -152,10 +157,15 @@ export default function PositionModal({ position, grades, onClose, onSaved }) {
   return (
     <Modal onClose={onClose} maxWidth="max-w-2xl" labelledBy="position-modal-title">
       <h3 id="position-modal-title" className="font-display text-[22px] font-semibold text-ink leading-tight mb-1.5">
-        {position ? 'Edit Position' : 'Add Position'}
+        {position ? 'Edit Position' : template ? 'Add Seat' : 'Add Position'}
       </h3>
       {position ? (
         <p className="pcn">{position.pcn}</p>
+      ) : template ? (
+        <p className="hint">
+          One more seat for <b>{template.designation}</b>, filled in from <span className="font-mono">{template.pcn}</span>.
+          A new PCN is assigned on save. Keep Designation, Department and Grade as they are, so the Careers site counts this seat as one more opening for the same role.
+        </p>
       ) : (
         <p className="hint">PCN auto-generated as CPA-DEPT-GRADE-SERIAL on save. The Careers site lists roles by designation, so seats sharing a department and grade still advertise separately.</p>
       )}

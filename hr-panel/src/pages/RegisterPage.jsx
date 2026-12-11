@@ -104,7 +104,7 @@ export default function RegisterPage() {
 
   const [sort, setSort] = useState({ key: null, dir: 1 });
 
-  // null = closed, 'new' = add, object = edit
+  // null = closed, 'new' = add, { copyOf: seat } = add another seat of that role, seat = edit
   const [modal, setModal] = useState(null);
   const [toDelete, setToDelete] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -399,6 +399,16 @@ export default function RegisterPage() {
                       </td>
                       <td>
                         <span className="flex gap-1.5">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm whitespace-nowrap"
+                            onClick={() => setModal({ copyOf: p })}
+                            title={`Add one more ${p.designation} seat, filled in from ${p.pcn}`}
+                            aria-label={`Add another seat like ${p.pcn}`}
+                          >
+                            <Plus size={13} />
+                            Seat
+                          </button>
                           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setModal(p)}>
                             <Edit size={13} />
                             Edit
@@ -426,7 +436,8 @@ export default function RegisterPage() {
 
       {modal && (
         <PositionModal
-          position={modal === 'new' ? null : modal}
+          position={modal === 'new' || modal.copyOf ? null : modal}
+          template={modal.copyOf || null}
           grades={grades}
           onClose={() => setModal(null)}
           onSaved={afterWrite}
